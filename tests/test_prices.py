@@ -307,6 +307,114 @@ lua.execute("MastercraftDB = nil")
 check("Mastercraft chosen but not installed: no prices", P.ActiveSource() is None)
 lua.execute("ns.CH.db.profile.priceSource = 'AUTO'; GetServerTime = nil")
 
+# CraftProfit: its global API, after Mastercraft in auto. A writ item this character can craft is priced at
+# its crafting cost when that's cheaper than buying it.
+lua.execute("""cpAges = { [1] = 86400, [2] = 2 * 86400, [10] = 3 * 86400, [11] = 86400 }
+CraftProfit = {
+    buy = { [1] = 5000, [2] = 1200, [100] = 900 },
+    recipes = { [1] = 501, [2] = 502, [3] = 503, [4] = 504 },
+    ecos = {
+        [501] = { cost = 6000, costComplete = true, quantity = 2, reagents = { { itemID = 10 }, { itemID = 11 } } },
+        [502] = { cost = 5000, costComplete = true, quantity = 1, reagents = { { itemID = 10 } } },
+        [503] = { cost = 700, costComplete = false, quantity = 1, reagents = {} },
+        [504] = { cost = 300, costComplete = true, quantity = 1.5, reagents = { { itemID = 11 } } },
+    },
+    Sources = { Resolve = function() return { key = 'craftprofit' } end },
+    Scanner = { GetLastScan = function() return 1700000000 end },
+}
+function CraftProfit:GetReagentCost(itemID) return self.buy[itemID], 'ah' end
+function CraftProfit:GetPriceAge(itemID) return cpAges[itemID] end
+CraftProfit.Calc = {
+    GetCraftRecipe = function(_, itemID) return CraftProfit.recipes[itemID] end,
+    Get = function(_, recipeID) return CraftProfit.ecos[recipeID] end,
+}""")
+check("auto picks CraftProfit", P.ActiveSource() == "CRAFTPROFIT" and P.SourceName() == "CraftProfit Forever")
+price, age, crafted = P.GetItemPrice(1)
+check("CraftProfit: crafting cheaper than buying, per item made, aged by its oldest reagent",
+      price == 3000 and abs(age - 3) < 1e-9 and crafted is True, (price, age, crafted))
+check("CraftProfit: the buying price is kept apart", P.GetBuyPrice(1)[0] == 5000, P.GetBuyPrice(1))
+price, age = P.GetItemPrice(2)
+check("CraftProfit: buying cheaper than crafting, aged like its AH price", price == 1200 and abs(age - 2) < 1e-9,
+      (price, age))
+check("CraftProfit: a recipe with an unpriced reagent doesn't count", P.GetItemPrice(3) is None)
+price, age, crafted = P.GetItemPrice(4)
+check("CraftProfit: craftable but not on the AH, extra items per craft counted", price == 200, price)
+check("CraftProfit: neither on the AH nor craftable gives no price", P.GetItemPrice(5) is None)
+check("CraftProfit: last scan of its own scanner", P.LastFullScan() == 1700000000)
+e = P.GetWritEstimate(100, True)
+check("CraftProfit: writ at its AH price + item at its crafting cost", e.writIncluded and e.cost == 900 + 3000
+      and e.crafted is True, e and e.cost)
+e = P.GetWritBuyEstimate(100)
+check("CraftProfit: Buy Writs' estimate says it's crafted", e.cost == 900 + 3000 and e.crafted is True, e and e.cost)
+
+# The Craftman's tab's own searches: they replace the buying price, never a cheaper craft.
+lua.execute("""searches = {}
+ns.CH.AHScan = { HasData = function() return true end,
+                 Price = function(id) if searches[id] then return searches[id], 0 end end }""")
+lua.execute("searches = { [1] = 4000 }")
+check("CraftProfit: a newer, dearer search doesn't hide the crafting cost", P.GetItemPrice(1)[0] == 3000, P.GetItemPrice(1))
+check("CraftProfit: that search is the buying price", P.GetBuyPrice(1)[0] == 4000, P.GetBuyPrice(1))
+lua.execute("searches = { [1] = 2000 }")
+check("CraftProfit: a newer search cheaper than crafting wins", tuple(P.GetItemPrice(1)) == (2000, 0), P.GetItemPrice(1))
+lua.execute("searches = { [2] = 9000 }")
+check("CraftProfit: buying got dearer than crafting: crafted", P.GetItemPrice(2)[0] == 5000 and P.GetItemPrice(2)[2] is True,
+      P.GetItemPrice(2))
+lua.execute("ns.CH.AHScan = nil")
+
+# Vendor prices never go stale: no age for a vendor item, and a vendor reagent doesn't age a craft.
+lua.execute("""CraftProfit.buy[6] = 800
+CraftProfit.kinds = { [6] = 'vendor', [12] = 'vendor' }
+cpAges[6] = 30 * 86400
+cpAges[12] = 30 * 86400
+CraftProfit.recipes[7] = 507
+CraftProfit.ecos[507] = { cost = 400, costComplete = true, quantity = 1,
+    reagents = { { itemID = 11, kind = 'ah' }, { itemID = 12, kind = 'vendor' } } }
+function CraftProfit:GetReagentCost(itemID) return self.buy[itemID], self.kinds[itemID] or 'ah' end""")
+price, age = P.GetItemPrice(6)
+check("CraftProfit: vendor price has no age", price == 800 and age is None, (price, age))
+lua.execute("ns.CH.AHScan = { HasData = function() return true end, Price = function() return vendorSearch, 0 end }; vendorSearch = 950")
+check("CraftProfit: a dearer search doesn't beat the vendor", P.GetItemPrice(6)[0] == 800, P.GetItemPrice(6))
+lua.execute("vendorSearch = 600")
+check("CraftProfit: a cheaper search beats the vendor", P.GetItemPrice(6)[0] == 600, P.GetItemPrice(6))
+lua.execute("ns.CH.AHScan = nil")
+price, age, crafted = P.GetItemPrice(7)
+check("CraftProfit: vendor reagent doesn't age a craft", price == 400 and abs(age - 1) < 1e-9, (price, age))
+
+# GetCrafted (reagents you can craft yourself at their crafting cost) is used when CraftProfit has it.
+lua.execute("""CraftProfit.Calc.GetCrafted = function(_, recipeID)
+    if recipeID == 501 then return { cost = 5000, costComplete = true, quantity = 2, reagents = { { itemID = 10 } } } end
+end""")
+check("CraftProfit: GetCrafted's cost", P.GetItemPrice(1)[0] == 2500, P.GetItemPrice(1))
+lua.execute("CraftProfit.Calc.GetCrafted = function() error('x') end")
+check("CraftProfit: GetCrafted failing leaves the buying price", P.GetItemPrice(1)[0] == 5000, P.GetItemPrice(1))
+lua.execute("CraftProfit.Calc.GetCrafted = nil")
+
+lua.execute("""CraftProfit.Sources.Resolve = function() return { key = 'auctionator' } end
+Auctionator = { SavedState = { TimeOfLastBrowseScan = 1600000000 } }""")
+check("CraftProfit on Auctionator: Auctionator's last scan", P.LastFullScan() == 1600000000)
+lua.execute("CraftProfit.Sources.Resolve = function() return { key = 'tsm' } end")
+check("CraftProfit on TSM: no last scan", P.LastFullScan() is None)
+lua.execute("Auctionator = nil")
+
+# Parts of CraftProfit missing or failing must not error.
+for broken in ("CraftProfit.Calc = nil", "CraftProfit.Calc = { GetCraftRecipe = function() error('x') end, Get = function() end }",
+               "CraftProfit.GetPriceAge = nil", "CraftProfit.Sources = nil",
+               "CraftProfit.GetReagentCost = function() error('x') end"):
+    lua.execute(broken)
+    check("CraftProfit: " + broken[:44], P.GetItemPrice(5) is None and P.LastFullScan() is None)
+lua.execute("CraftProfit = { GetReagentCost = function() return 4321 end }")
+check("CraftProfit: AH price only, no age", P.GetItemPrice(1)[0] == 4321 and P.GetItemPrice(1)[1] is None,
+      P.GetItemPrice(1))
+
+lua.execute("""MastercraftDB = { prices = { ["Doomhowl-Alliance"] =
+    { lastScan = 1700000000, items = { [1] = { p = 5500, t = 1700000000 } } } } }""")
+check("Mastercraft still before CraftProfit", P.ActiveSource() == "MASTERCRAFT")
+lua.execute("MastercraftDB = nil; ns.CH.db.profile.priceSource = 'CRAFTPROFIT'")
+check("CraftProfit chosen", P.ActiveSource() == "CRAFTPROFIT" and P.GetItemPrice(1)[0] == 4321)
+lua.execute("CraftProfit = nil")
+check("CraftProfit chosen but not installed: no prices", P.ActiveSource() is None)
+lua.execute("ns.CH.db.profile.priceSource = 'AUTO'")
+
 
 # Coin pouch cashback
 lua.execute("""Auctionator = AuctionatorStub; TSM_API = nil

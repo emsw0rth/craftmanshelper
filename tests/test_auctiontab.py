@@ -104,7 +104,7 @@ check("Buy screen hidden behind another tab", Tab.BuyScreenShown(Tab) is False)
 lua.execute("""
 CH.AHScan = { Get = function() return nil end }
 prices = { [51] = 900, [52] = 400 }
-ns.Prices = { GetItemPrice = function(id) return prices[id] end }
+ns.Prices = { GetBuyPrice = function(id) return prices[id] end }
 crate = { id = 500, extra = { { { 50, 10, "Unpriced" }, { 51, 2, "Dear" }, { 52, 3, "Cheap" } } } }""")
 check("ctrl-click a writ: its item", Tab.CtrlClickItem("writs", lua.eval("{ id = 3 }")) == 13)
 check("ctrl-click a crate: the cheapest priced fill (3 x 400 over 2 x 900)", Tab.CtrlClickItem("crates", g.crate) == 52,

@@ -43,7 +43,7 @@ local defaults = {
         markRecipes = true,        -- mark trainer and profession recipes that craft a writ item
         includeWritPrice = false,  -- add the writ's own AH price to the estimate and rep per gold
         priceSource = "AUTO",      -- "AUTO", "AUCTIONATOR", "TSM", "AUX", "SNAPPRICE", "NAOWH",
-                                   -- "MASTERCRAFT" or "SCAN" (Prices.lua)
+                                   -- "MASTERCRAFT", "CRAFTPROFIT" or "SCAN" (Prices.lua)
         tsmPrice = "",             -- TSM custom price string; empty = Prices.DEFAULT_TSM_PRICE
         -- Subtract the coin pouch's average gold (and a crate's silver) from costs in rep / Favor per gold.
         -- Off by default: with it, a writ whose pouch almost covers it shows a huge rep per gold. (Replaces

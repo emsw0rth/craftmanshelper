@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **CraftProfit Forever prices** (contributed by AnnaDamm): CraftProfit Forever can now be the price source
+  (Settings → Price source, or Automatic when no other price addon is installed).
+  - An item you can craft yourself is priced at what crafting it costs when that's cheaper than buying it, so writ
+    tooltips, rep per gold, Buy Writs, the plans and the Crates tab show what it really costs a crafter. Those
+    prices are marked "crafted".
+  - Everything else gets CraftProfit's price for buying it (its own scan, Auctionator, TSM or a vendor), or your own
+    newer search in the Craftman's tab. The Craftman's tab itself always shows what buying costs.
+  - Buy Writs shows when CraftProfit (or Auctionator, when CraftProfit uses it) last scanned.
+
 ## 2.8.0
 
 - **Writs are one-time quests now:** since the hotfixes of December 8 each writ can be turned in once instead of

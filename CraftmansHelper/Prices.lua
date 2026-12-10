@@ -1,5 +1,5 @@
 -- Auction House price estimates for writ items, from Auctionator, TradeSkillMaster, auxForever, SnapPrice,
--- Naowh Forever or Mastercraft (all optional; "AUTO" uses whichever is installed, in that order).
+-- Naowh Forever, Mastercraft or CraftProfit Forever (all optional; "AUTO" uses whichever is installed, in that order).
 local ADDON_NAME, ns = ...
 
 local Prices = {}
@@ -124,10 +124,10 @@ Prices.STALE_DAYS = 3
 -- TSM custom price used when no other is set: latest scan's lowest buyout, else market value.
 Prices.DEFAULT_TSM_PRICE = "first(DBMinBuyout, DBMarket)"
 
-Prices.SOURCES = { "AUCTIONATOR", "TSM", "AUX", "SNAPPRICE", "NAOWH", "MASTERCRAFT", "SCAN" } -- order tried by "AUTO"
+Prices.SOURCES = { "AUCTIONATOR", "TSM", "AUX", "SNAPPRICE", "NAOWH", "MASTERCRAFT", "CRAFTPROFIT", "SCAN" } -- order tried by "AUTO"
 Prices.SOURCE_NAMES = { AUCTIONATOR = "Auctionator", TSM = "TradeSkillMaster", AUX = "auxForever",
                         SNAPPRICE = "SnapPrice", NAOWH = "Naowh Forever", MASTERCRAFT = "Mastercraft",
-                        SCAN = "Craftman's Helper searches" }
+                        CRAFTPROFIT = "CraftProfit Forever", SCAN = "Craftman's Helper searches" }
 
 local function Profile()
     local db = ns.CH and ns.CH.db
@@ -313,6 +313,58 @@ SOURCES.MASTERCRAFT = {
     end,
 }
 
+-- CraftProfit Forever (by Vystery; its folder and global are "CraftProfit") prices reagents and recipes for
+-- the profession window, from its own AH scan, Auctionator or TSM:
+--   CraftProfit:GetReagentCost(itemID) -> copper to buy one, "ah" or "vendor" (unlimited vendor items)
+--   CraftProfit:GetPriceAge(itemID) -> seconds
+--   CraftProfit.Calc:GetCraftRecipe(itemID) -> a recipe this character knows that makes the item
+--   CraftProfit.Calc:GetCrafted(recipeID) -> { cost, costComplete, quantity (expected items per craft),
+--     reagents = { { itemID, kind } } }, with reagents you can craft yourself at their crafting cost when
+--     that's cheaper; Get(recipeID) is the same by CraftProfit's own setting
+-- Both are cached there. Read defensively: none of it is a documented API for other addons.
+local function CraftProfitAPI()
+    local cp = _G.CraftProfit
+    if type(cp) == "table" and type(cp.GetReagentCost) == "function" then return cp end
+end
+
+-- Age in days of an Auction House price; vendor prices never go stale, so they have none.
+local function CraftProfitAge(cp, itemID, kind)
+    if kind == "vendor" or type(cp.GetPriceAge) ~= "function" then return nil end
+    local ok, seconds = pcall(cp.GetPriceAge, cp, itemID)
+    if ok and type(seconds) == "number" and seconds >= 0 then return seconds / 86400 end
+end
+
+SOURCES.CRAFTPROFIT = {
+    available = function() return CraftProfitAPI() ~= nil end,
+    -- What buying one costs.
+    get = function(itemID)
+        local cp = CraftProfitAPI()
+        local ok, price, kind = pcall(cp.GetReagentCost, cp, itemID)
+        if not ok or type(price) ~= "number" or price <= 0 then return nil end
+        return price, CraftProfitAge(cp, itemID, kind), kind == "vendor"
+    end,
+    -- What crafting one costs this character, aged by the oldest reagent price; nil when they don't know
+    -- a recipe for it or a reagent has no price.
+    craft = function(itemID)
+        local cp = CraftProfitAPI()
+        local calc = cp.Calc
+        if type(calc) ~= "table" or type(calc.GetCraftRecipe) ~= "function" then return nil end
+        local ok, recipeID = pcall(calc.GetCraftRecipe, calc, itemID)
+        local get = type(calc.GetCrafted) == "function" and calc.GetCrafted or calc.Get
+        if not (ok and recipeID and type(get) == "function") then return nil end
+        local okEco, eco = pcall(get, calc, recipeID)
+        if not okEco or type(eco) ~= "table" or not eco.costComplete or type(eco.reagents) ~= "table" then return nil end
+        local cost, made = tonumber(eco.cost), tonumber(eco.quantity)
+        if not (cost and made and cost > 0 and made > 0) then return nil end
+        local age
+        for _, reagent in ipairs(eco.reagents) do
+            local a = type(reagent) == "table" and reagent.itemID and CraftProfitAge(cp, reagent.itemID, reagent.kind)
+            if a and (not age or a > age) then age = a end
+        end
+        return cost / made, age
+    end,
+}
+
 -- The source in use: the one chosen in Settings if it's installed, or with "AUTO"
 -- the first installed one. nil when there's none.
 function Prices.ActiveSource()
@@ -355,6 +407,8 @@ end
 -- Naowh Forever: its last scan for this realm and faction, or when its release's prices were taken.
 -- Mastercraft: its last scan for this realm and faction (it scans per item, so each price also
 -- carries its own time, which is what GetItemPrice reports as the age).
+-- CraftProfit: its own scan's time when it prices from its own scan, Auctionator's when it uses
+-- Auctionator; nothing for TSM.
 local SCAN_FIELDS = { "TimeOfLastBrowseScan", "TimeOfLastReplicateScan", "TimeOfLastGetAllScan" }
 function Prices.LastFullScan()
     local source = Prices.ActiveSource()
@@ -372,6 +426,21 @@ function Prices.LastFullScan()
         local book = MastercraftBook()
         return book and type(book.lastScan) == "number" and book.lastScan > 0 and book.lastScan or nil
     end
+    if source == "CRAFTPROFIT" then
+        local cp = CraftProfitAPI()
+        local sources = cp and cp.Sources
+        local ok, def = false, nil
+        if type(sources) == "table" and type(sources.Resolve) == "function" then ok, def = pcall(sources.Resolve, sources) end
+        local key = ok and type(def) == "table" and def.key
+        if key == "craftprofit" then
+            local scanner = cp.Scanner
+            if type(scanner) ~= "table" or type(scanner.GetLastScan) ~= "function" then return nil end
+            local okScan, t = pcall(scanner.GetLastScan, scanner)
+            return okScan and type(t) == "number" and t > 0 and t or nil
+        end
+        if key ~= "auctionator" then return nil end
+        source = "AUCTIONATOR"
+    end
     if source ~= "AUCTIONATOR" then return nil end
     local state = (_G.Auctionator and _G.Auctionator.SavedState) or _G.AUCTIONATOR_SAVEDVARS
     if type(state) ~= "table" then return nil end
@@ -385,35 +454,52 @@ end
 
 -- A search in the "Craftman's" tab beats the price source when the source has no price, or
 -- when the search is newer (a source that doesn't say how old its price is counts as a day old).
-local function Searched(itemID, price, age)
+-- vendor: the source's price is a vendor's, which only a cheaper search beats.
+local function Searched(itemID, price, age, vendor)
     local p, a
     if SOURCES.SCAN.available() then p, a = SOURCES.SCAN.get(itemID) end
-    if p and (not price or a < (age or 1)) then return p, a end
+    if p and (not price or (a < (age or 1) and not (vendor and p >= price))) then return p, a end
     if not price then return nil end
     return price, age
 end
 
--- Unit price in copper and age in days (nil when unknown) for an item, or nil.
-function Prices.GetItemPrice(itemID)
+-- What buying an item costs: unit price in copper and age in days (nil when unknown), or nil.
+function Prices.GetBuyPrice(itemID)
     local key = Prices.ActiveSource()
     if not key then return nil end
     if key == "SCAN" then return SOURCES.SCAN.get(itemID) end
     return Searched(itemID, SOURCES[key].get(itemID))
 end
 
+-- What getting an item costs: GetBuyPrice, or what crafting it costs this character when the source
+-- knows (CraftProfit Forever) and that's cheaper. Then a third value, true, says it's crafted. Compared
+-- after the searches, so a newer search never hides a cheaper craft.
+function Prices.GetItemPrice(itemID)
+    local price, age = Prices.GetBuyPrice(itemID)
+    local key = Prices.ActiveSource()
+    local craft = key and SOURCES[key].craft
+    if craft then
+        local cost, craftAge = craft(itemID)
+        if cost and (not price or cost < price) then return cost, craftAge, true end
+    end
+    if not price then return nil end
+    return price, age
+end
+
 -- Estimate for a writ, or nil when the required item has no price:
 --   { cost = copper, cashback = copper back from the coin pouch (0 when off), net = cost - cashback,
 --     rep, repPerGold (from net; math.huge when the pouch pays it all), age = days (oldest price used),
+--     crafted = true when the items are priced at what crafting them costs,
 --     writIncluded = true when the writ's own price is part of cost,
 --     writMissing = true when it was asked for but the writ has no price }
 -- includeWrit adds the price of the writ item itself (for players who buy writs).
 function Prices.GetWritEstimate(writID, includeWrit)
     local w = ns.Writs[writID]
     if not w then return nil end
-    local unit, age = Prices.GetItemPrice(w.item)
+    local unit, age, crafted = Prices.GetItemPrice(w.item)
     if not unit then return nil end
     local cost = unit * (w.count or 1)
-    local est = { age = age }
+    local est = { age = age, crafted = crafted }
     if includeWrit then
         local writPrice, writAge = Prices.GetItemPrice(writID)
         if writPrice then
@@ -434,16 +520,18 @@ end
 
 -- Cost of buying a writ and its item off the AH, or nil when the writ itself has no price:
 --   { writID, writPrice, itemCost (nil when unknown), cost = writ + items (nil when the item
---     price is unknown), cashback and net = cost - cashback (with cost), rep, repPerGold (from net,
---     nil without cost), age = oldest price in days }
+--     price is unknown), crafted = true when itemCost is what crafting them costs, cashback and
+--     net = cost - cashback (with cost), rep, repPerGold (from net, nil without cost),
+--     age = oldest price in days }
 function Prices.GetWritBuyEstimate(writID)
     local w = ns.Writs[writID]
     if not w then return nil end
     local writPrice, writAge = Prices.GetItemPrice(writID)
     if not writPrice then return nil end
     local e = { writID = writID, writPrice = writPrice, rep = ns.WritRep(writID), age = writAge }
-    local unit, itemAge = Prices.GetItemPrice(w.item)
+    local unit, itemAge, crafted = Prices.GetItemPrice(w.item)
     if unit then
+        e.crafted = crafted
         e.itemCost = unit * (w.count or 1)
         e.cost = writPrice + e.itemCost
         e.cashback = Prices.Cashback(writID)

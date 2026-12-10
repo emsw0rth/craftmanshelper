@@ -43,7 +43,7 @@ end
 
 -- What filling and handing in a crate costs:
 --   { crateID, name, level, crafted, favor, silver (0 with cashback off),
---     cratePrice (nil when the crate has no price), bundles = { { itemID, count, name, unit, cost } }
+--     cratePrice (nil when the crate has no price), bundles = { { itemID, count, name, unit, cost, crafted } }
 --     cheapest first (unpriced ones last), best = the cheapest priced bundle or nil,
 --     cost = crate + best bundle (nil without a bundle price; without the crate's price when that's
 --     missing, flagged crateMissing), net = cost - silver, perFavor = net / favor, age = oldest days }
@@ -59,8 +59,9 @@ function Crates.Estimate(crateID)
     e.cratePrice = unit
     if unit then Older(age) end
     for i, b in ipairs(c.bundles) do
-        local p, a = Price(b[1])
-        table.insert(e.bundles, { itemID = b[1], count = b[2], name = b[3], unit = p, cost = p and p * b[2], age = a, order = i })
+        local p, a, crafted = Price(b[1])
+        table.insert(e.bundles, { itemID = b[1], count = b[2], name = b[3], unit = p, cost = p and p * b[2], age = a,
+                                  crafted = crafted, order = i })
     end
     table.sort(e.bundles, function(a, b)
         if (a.cost ~= nil) ~= (b.cost ~= nil) then return a.cost ~= nil end

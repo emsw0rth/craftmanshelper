@@ -21,6 +21,7 @@ local function Estimate(writID, s)
     local w = ns.Writs[writID]
     if (s.have or 0) >= (w.count or 1) then
         e.haveItems = true
+        e.crafted = nil
         e.itemCost = 0
         e.cost = e.writPrice
         e.cashback = ns.Prices.Cashback(writID)

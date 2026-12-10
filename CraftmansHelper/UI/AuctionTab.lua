@@ -186,8 +186,8 @@ local function Entries(list, ah, keyOf)
 end
 Tab._Entries = Entries -- for the tests
 
--- What `need` of an item cost: from the last search when there is one, else the price source's
--- estimate. Returns { price, cost, short = too few listed, listed, at = search time, estimated }.
+-- What buying `need` of an item costs: from the last search when there is one, else the price source's
+-- estimate (never a crafting cost: this is the Auction House). Returns { price, cost, short = too few listed, listed, at = search time, estimated }.
 local function QuoteItem(id, need)
     local Scan = CH.AHScan
     local r = Scan.Get(id)
@@ -195,7 +195,7 @@ local function QuoteItem(id, need)
         local cost, got = Scan.CostFor(r, need)
         return { price = r.p, cost = r.p and cost, short = r.p and got < need, listed = r.q, at = r.t }
     end
-    local p = ns.Prices.GetItemPrice(id)
+    local p = ns.Prices.GetBuyPrice(id)
     return { price = p, cost = p and p * need, estimated = true }
 end
 

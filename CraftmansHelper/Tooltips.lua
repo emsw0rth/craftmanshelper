@@ -89,6 +89,7 @@ local function AddWritInfo(tooltip, writID)
     local est = ns.Prices.GetWritEstimate(writID, CH.db.profile.includeWritPrice)
     if est then
         local price = ns.FormatMoneyIcons(est.cost)
+        if est.crafted then price = price .. " (crafted)" end
         if est.writIncluded then
             price = price .. " (incl. writ)"
         elseif est.writMissing then
