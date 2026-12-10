@@ -9,7 +9,7 @@ December 8, 2026 each writ can be turned in once (they were daily), for 175 / 22
 Download: [CurseForge](https://www.curseforge.com/wow/addons/craftmans-writ-helper) ·
 [Wago](https://addons.wago.io/addons/craftmans-writ-helper)
 
-## Features (v2.8.0)
+## Features (v2.9.0)
 
 - **Route** tab: plans a delivery route over every writ you can hand in right now.
   - Writs delivered to the same NPC become one stop.

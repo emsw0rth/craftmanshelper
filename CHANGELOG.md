@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
 
 - **CraftProfit Forever prices** (contributed by AnnaDamm): CraftProfit Forever can now be the price source
   (Settings → Price source, or Automatic when no other price addon is installed).
