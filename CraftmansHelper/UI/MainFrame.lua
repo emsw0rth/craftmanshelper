@@ -1632,6 +1632,8 @@ local function ShowCrateTooltip(frame, e, owned)
         end
         GameTooltip:AddDoubleLine("Merchant's Favor", tostring(e.favor), 1, 0.82, 0, 1, 1, 1)
         GameTooltip:AddDoubleLine("Gold per Favor", ns.FormatMoneyIcons(math.max(0, e.perFavor)), 1, 0.82, 0, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Fill only", ns.FormatMoneyIcons(math.max(0, e.fillPerFavor)) .. " per Favor",
+            1, 0.82, 0, 1, 1, 1)
         if e.crateMissing then
             GameTooltip:AddLine("Without the crate itself: it has no Auction House price.", 1, 0.63, 0.13, true)
         end
@@ -1725,6 +1727,22 @@ function UI:BuildCrates(container)
     mine:SetValue(db.crateOwned)
     mine:SetCallback("OnValueChanged", function(_, _, v) db.crateOwned = v; Refresh() end)
     row:AddChild(mine)
+    if db.crateCountCrate == nil then db.crateCountCrate = true end
+    local withCrate = db.crateCountCrate
+    local count = AceGUI:Create("CheckBox")
+    count:SetLabel("Count the crate's price")
+    count:SetRelativeWidth(THIRD)
+    count:SetValue(withCrate)
+    count:SetCallback("OnValueChanged", function(_, _, v) db.crateCountCrate = v; Refresh() end)
+    count:SetCallback("OnEnter", function(widget)
+        GameTooltip:SetOwner(widget.frame, "ANCHOR_TOPLEFT")
+        GameTooltip:SetText("Count the crate's price", 1, 1, 1)
+        GameTooltip:AddLine("Untick for crates you already have, such as dropped ones: Cost and Per Favor are then " ..
+            "just the cheapest fill, less the silver paid at the hand-in.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    count:SetCallback("OnLeave", function() GameTooltip:Hide() end)
+    row:AddChild(count)
 
     local scroll = CreateScroll(container, "crates")
     local balance = K.FavorBalance()
@@ -1750,19 +1768,23 @@ function UI:BuildCrates(container)
         if show then
             local have = owned.bags + owned.bank
             local haveText = have > 0 and (owned.fill and owned.bags > 0 and C(COLOR.ready, tostring(have)) or tostring(have)) or ""
-            local cost = e.cost and (ns.FormatMoneyIcons(e.cost) .. (e.crateMissing and C(COLOR.inbags, "*") or "")) or C(COLOR.dim, "no price")
+            -- With the crate's price, or (unticked) just the fill.
+            local rowCost = withCrate and e.cost or (e.best and e.best.cost)
+            local perFavor = withCrate and e.perFavor or e.fillPerFavor
+            local cost = rowCost and (ns.FormatMoneyIcons(rowCost) .. (withCrate and e.crateMissing and C(COLOR.inbags, "*") or ""))
+                or C(COLOR.dim, "no price")
             table.insert(rows, {
                 cells = {
                     CrateName(e.crateID) .. " " .. C(COLOR.dim, "(" .. K.LEVEL_NAMES[e.level] .. ")"),
                     e.best and string.format("%d %s", e.best.count, ItemName(e.best.itemID, e.best.name)) or C(COLOR.dim, "no price"),
                     cost,
                     tostring(e.favor),
-                    e.perFavor and ns.FormatMoneyIcons(math.max(0, e.perFavor)) or "",
+                    perFavor and ns.FormatMoneyIcons(math.max(0, perFavor)) or "",
                     haveText,
                 },
                 sort = {
                     name = string.format("%d%s", e.level, e.name:lower()), bundle = e.best and e.best.name:lower(),
-                    cost = e.cost, favor = e.favor, perFavor = e.perFavor, have = have, tie = string.format("%d%s", e.level, e.name),
+                    cost = rowCost, favor = e.favor, perFavor = perFavor, have = have, tie = string.format("%d%s", e.level, e.name),
                 },
                 onEnter = function(frame) ShowCrateTooltip(frame, e, owned) end,
                 onClick = function() CH.AuctionTab:RowClick(CrateClickRow(e)) end,

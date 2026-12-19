@@ -162,6 +162,7 @@ local function AddCrateInfo(tooltip, crateID)
         if not e.crateMissing then
             tooltip:AddDoubleLine("Gold per Favor (with the crate)", ns.FormatMoneyIcons(math.max(0, e.perFavor)), 1, 1, 1, 1, 1, 1)
         end
+        tooltip:AddDoubleLine("Gold per Favor (fill only)", ns.FormatMoneyIcons(math.max(0, e.fillPerFavor)), 1, 1, 1, 1, 1, 1)
     end
 end
 

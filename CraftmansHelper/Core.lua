@@ -61,6 +61,7 @@ local defaults = {
         crateLevel = "ALL",        -- "Crates" tab: "ALL" or a crate level (1 Apprentice .. 4 Artisan)
         crateKind = "ALL",         -- "Crates" tab: "ALL", "GATHERED" or "CRAFTED"
         crateOwned = false,        -- "Crates" tab: only crates in your bags or bank
+        crateCountCrate = true,    -- "Crates" tab: cost and gold per Favor include the empty crate's price
         -- The Auction House's "Craftman's" tab: list shown and its filters (UI/AuctionTab.lua)
         ah = { list = "writs", zone = "ALL", npc = "ALL", level = "ALL", profession = "ALL", hideDone = true, hideOwned = false,
                crateLevel = "ALL", crateKind = "ALL", rowSort = "price",

@@ -179,6 +179,17 @@ h = g.hints(lua.table_from({"id": 500, "other": 52, "kind": "crate"}))
 check("hints, crate", h == "Click to open it in the Auction House. | Shift-click for the crate, ctrl-click for its "
       "cheapest fill.", h)
 
+# Gold per Favor: Expert Ore (15 Favor, 7s 50c back at the hand-in).
+lua.execute("""ns.CrateCalc = { Favor = function() return 15 end, Silver = function() return 750 end }
+ns.Prices.CashbackOn = function() return cashbackOn end
+cashbackOn = true""")
+per = Tab._CrateGoldPerFavor
+check("gold per Favor: cost less the silver, over the Favor", abs(per(248692, 20000) - 19250 / 15) < 1e-9)
+check("gold per Favor for 3 crates", abs(per(248692, 60000, 3) - (60000 - 3 * 750) / 45) < 1e-9)
+check("gold per Favor: no cost, none", per(248692, None) is None)
+lua.execute("cashbackOn = false")
+check("gold per Favor without cashback", per(248692, 15000) == 1000)
+
 print()
 print("All passed" if failures == 0 else f"{failures} test(s) failed")
 sys.exit(1 if failures else 0)

@@ -48,24 +48,45 @@ local WRIT_COLUMNS = {
 local INFO_TITLE = { writs = "Turn-in", items = "For", myitems = "For", crates = "Level", materials = "Fills",
                      mymaterials = "Fills" }
 
--- Crates: no Need (always one), and Merchant's Favor per gold.
+-- Crates: no Need (always one), and gold per Merchant's Favor (as in the Crates tab).
 local CRATE_COLUMNS = {
     { key = "name", title = "Name", width = 0.29 },
     { key = "info", title = "Level", width = 0.12 },
     { key = "price", title = "Price", width = 0.15 },
     { key = "cost", title = "Cost", width = 0.15, sortName = "cost" },
-    { key = "rep", title = "Favor/|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t", width = 0.13,
-      sortName = "Favor per gold", descFirst = true },
+    { key = "perFavor", title = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t/Favor", width = 0.13,
+      sortName = "gold per Favor" },
     { key = "listed", title = "Listed", width = 0.15, descFirst = true },
 }
-local LIST_COLUMNS = { writs = WRIT_COLUMNS, crates = CRATE_COLUMNS }
+-- Crate materials: gold per Favor of filling the crate with them (the crate's price left out).
+local MATERIAL_COLUMNS = {
+    { key = "name", title = "Name", width = 0.27 },
+    { key = "info", title = "Fills", width = 0.17 },
+    { key = "need", title = "Need", width = 0.07, descFirst = true },
+    { key = "price", title = "Price", width = 0.13 },
+    { key = "cost", title = "Cost", width = 0.13, sortName = "cost for what you need" },
+    { key = "perFavor", title = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t/Favor", width = 0.12,
+      sortName = "gold per Favor" },
+    { key = "listed", title = "Listed", width = 0.11, descFirst = true },
+}
+local LIST_COLUMNS = { writs = WRIT_COLUMNS, crates = CRATE_COLUMNS, materials = MATERIAL_COLUMNS,
+                       mymaterials = MATERIAL_COLUMNS }
 
--- Merchant's Favor per gold for a crate row's cost, less the silver paid at the hand-in, or nil.
-local function CrateFavorPerGold(crateID, q)
-    if not q.cost then return nil end
+-- Gold per Merchant's Favor for `cost` spent on `n` crates (1 when nil) of a kind, less the silver
+-- paid at each hand-in, or nil without a cost. Can be below 0 when the silver pays more.
+local function CrateGoldPerFavor(crateID, cost, n)
+    if not cost then return nil end
     local K = ns.CrateCalc
+    n = n or 1
     local back = ns.Prices.CashbackOn() and K.Silver(crateID) or 0
-    return ns.Prices.RepPerGold(K.Favor(crateID), q.cost - back)
+    return (cost - back * n) / (K.Favor(crateID) * n)
+end
+Tab._CrateGoldPerFavor = CrateGoldPerFavor -- for the tests
+
+-- A row's gold per Favor: a crate's (its cost), a material's (the fill it makes), else nil.
+local function RowGoldPerFavor(e, q)
+    if ns.Crates[e.id] and not e.crate then return CrateGoldPerFavor(e.id, q.cost) end
+    if e.crate then return CrateGoldPerFavor(e.crate, q.cost, e.crates) end
 end
 
 -- Reputation per gold for a writ row's cost, less the coin pouch (as in Buy Writs), or nil.
@@ -444,10 +465,10 @@ local function ShowRowTooltip(frame, e, q)
     elseif q.missing then
         GameTooltip:AddLine("What it needs has no price yet, so there's no total.", 1, 0.63, 0.13, true)
     end
-    if ns.Crates[e.id] then
-        local per = CrateFavorPerGold(e.id, q)
+    if ns.Crates[e.id] and not e.crate then
+        local per = RowGoldPerFavor(e, q)
         if per then
-            GameTooltip:AddDoubleLine("Favor per gold", string.format("%s (%d Favor)", ns.FormatRepPerGold(per),
+            GameTooltip:AddDoubleLine("Gold per Favor", string.format("%s (%d Favor)", ns.FormatMoneyIcons(math.max(0, per)),
                 ns.CrateCalc.Favor(e.id)), 1, 0.82, 0, 1, 1, 1)
             if not Settings().crateMatCost then
                 GameTooltip:AddLine("Tick \"Include materials cost\" to count filling it.", 0.6, 0.6, 0.6, true)
@@ -469,6 +490,11 @@ local function ShowRowTooltip(frame, e, q)
                 1, 1, 1, true)
         else
             GameTooltip:AddLine(string.format("%d fill a Waylaid Crate: %s.", e.need, ns.Crates[e.crate].name), 1, 1, 1, true)
+        end
+        local per = RowGoldPerFavor(e, q)
+        if per then
+            GameTooltip:AddDoubleLine("Gold per Favor (fill only)", string.format("%s (%d Favor)",
+                ns.FormatMoneyIcons(math.max(0, per)), ns.CrateCalc.Favor(e.crate) * (e.crates or 1)), 1, 0.82, 0, 1, 1, 1)
         end
         local have = (C_Item.GetItemCount and C_Item.GetItemCount(e.id)) or 0
         if have > 0 then GameTooltip:AddLine(string.format("You have %d in your bags.", have), 0.13, 1, 0.13) end
@@ -690,18 +716,21 @@ function Tab:Build()
         else
             listed = C(COLOR.dim, "-")
         end
-        -- The "per gold" column: reputation for writs, Favor for crates.
-        local rep = (ah.list == "writs" and WritRepPerGold(e.id, q)) or (ah.list == "crates" and CrateFavorPerGold(e.id, q))
+        -- Reputation per gold for writs; gold per Favor for crates and their materials.
+        local rep = ah.list == "writs" and WritRepPerGold(e.id, q) or nil
+        local perFavor = ah.list ~= "writs" and RowGoldPerFavor(e, q) or nil
         local text = {
             name = name, info = e.info, need = tostring(e.need), price = Money(q.price),
             cost = Money(q.cost) .. (q.short and C(COLOR.inbags, "*") or ""), listed = listed,
             rep = rep and (q.estimated and C(COLOR.dim, "~" .. ns.FormatRepPerGold(rep)) or ns.FormatRepPerGold(rep)) or "",
+            perFavor = perFavor and Money(math.max(0, perFavor)) or "",
         }
         local cells = {}
         for i, col in ipairs(columns) do cells[i] = text[col.key] end
         table.insert(rows, {
             cells = cells,
-            sort = { name = name:lower(), info = e.sortInfo, need = e.need, price = q.price, cost = q.cost, rep = rep or nil,
+            sort = { name = name:lower(), info = e.sortInfo, need = e.need, price = q.price, cost = q.cost, rep = rep,
+                     perFavor = perFavor,
                      listed = q.listed, tie = string.format("%s%08d", e.sortInfo or "", e.id) },
             onEnter = function(frame) ShowRowTooltip(frame, e, q) end,
             onClick = function() self:RowClick(Tab.RowFor(ah.list, e)) end,

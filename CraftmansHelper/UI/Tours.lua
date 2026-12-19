@@ -84,7 +84,7 @@ local MAIN = {
           show = ShowTab("buy"), target = Content },
         { title = "Waylaid Crates",
           text = "Fill a crate and hand it in for Merchant's Favor, which buys profession recipes. This tab shows " ..
-              "the cheapest fill and the gold per Favor of every crate.\n\nFrom Friendly, 15 Favor buy a Forged " ..
+              "the cheapest fill and the gold per Favor of every crate. Untick Count the crate's price for crates you already have.\n\nFrom Friendly, 15 Favor buy a Forged " ..
               "Delivery Receipt: with an empty crate, it's 50 reputation.",
           show = ShowTab("crates"), target = Content },
         { title = "All Writs",
@@ -188,8 +188,9 @@ local AH = {
               return b and { b.myitems, b.mymaterials }
           end },
         { title = "Crates and Favor",
-          text = "Favor/gold is the Merchant's Favor per gold. Tick Include materials cost to count filling the " ..
-              "crate too.",
+          text = "Gold/Favor is what each Merchant's Favor costs, less the silver paid at the hand-in. Tick Include " ..
+              "materials cost to count filling the crate too. In the materials lists it's the fill alone, for " ..
+              "crates you already have.",
           show = ShowList("crates"), target = AHMark("table") },
     },
 }

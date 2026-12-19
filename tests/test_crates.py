@@ -67,11 +67,14 @@ check("net and per Favor", e.net == 20000 - 750 and abs(e.perFavor - (19250 / 15
 g.prices[248692] = 5000
 e = K.Estimate(248692)
 check("with the crate's price", e.cost == 25000 and not e.crateMissing and abs(e.perFavor - 24250 / 15) < 1e-9)
+check("fill only: the bundle less the silver", e.fillNet == 20000 - 750 and abs(e.fillPerFavor - 19250 / 15) < 1e-9,
+      (e.fillNet, e.fillPerFavor))
 g.cashback = False
 e = K.Estimate(248692)
-check("cashback off: no silver", e.silver == 0 and e.net == 25000)
+check("cashback off: no silver", e.silver == 0 and e.net == 25000 and e.fillNet == 20000)
 g.cashback = True
 check("an unpriced bundle goes last", K.Estimate(248682).best is None)
+check("no fill price: no fill per Favor", K.Estimate(248682).fillPerFavor is None)
 
 # Best per Favor ignores crates without their own price; the cheapest empty crate.
 g.prices[248682] = 100          # Apprentice Herbs crate 1s

@@ -46,7 +46,8 @@ end
 --     cratePrice (nil when the crate has no price), bundles = { { itemID, count, name, unit, cost, crafted } }
 --     cheapest first (unpriced ones last), best = the cheapest priced bundle or nil,
 --     cost = crate + best bundle (nil without a bundle price; without the crate's price when that's
---     missing, flagged crateMissing), net = cost - silver, perFavor = net / favor, age = oldest days }
+--     missing, flagged crateMissing), net = cost - silver, perFavor = net / favor, age = oldest days,
+--     fillNet = best bundle - silver, fillPerFavor = fillNet / favor: for a crate you already have }
 function Crates.Estimate(crateID)
     local c = ns.Crates[crateID]
     if not c then return nil end
@@ -76,6 +77,8 @@ function Crates.Estimate(crateID)
         e.crateMissing = e.cratePrice == nil
         e.net = e.cost - e.silver
         e.perFavor = e.net / e.favor
+        e.fillNet = best.cost - e.silver
+        e.fillPerFavor = e.fillNet / e.favor
     end
     return e
 end

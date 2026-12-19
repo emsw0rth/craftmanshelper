@@ -9,7 +9,7 @@ December 8, 2026 each writ can be turned in once (they were daily), for 175 / 22
 Download: [CurseForge](https://www.curseforge.com/wow/addons/craftmans-writ-helper) ·
 [Wago](https://addons.wago.io/addons/craftmans-writ-helper)
 
-## Features (v2.9.0)
+## Features (v2.9.1)
 
 - **Route** tab: plans a delivery route over every writ you can hand in right now.
   - Writs delivered to the same NPC become one stop.
@@ -70,9 +70,10 @@ Download: [CurseForge](https://www.curseforge.com/wow/addons/craftmans-writ-help
   the first time you open it. Everything but the part being explained is dimmed, with Back, Next and Close tutorial
   buttons. Settings → Reset tutorials (or `/writs tutorial`) shows them again.
 - **Crates** tab: every Waylaid Crate with its cheapest fill, the cost (empty crate + fill, less the silver paid at the
-  hand-in), the Merchant's Favor it gives and the gold per Favor. Hover for every fill option and where to hand it in;
+  hand-in), the Merchant's Favor it gives and the gold per Favor. Untick "Count the crate's price" for crates you
+  already have (dropped ones), to see the fill alone. Hover for every fill option and where to hand it in;
   filter by level, gathered or crafted, and crates you have. Shows your Favor, and what 50 reputation costs through a
-  Forged Delivery Receipt (15 Favor + an empty crate) next to the best writ to buy. Crate tooltips show the cheapest fill.
+  Forged Delivery Receipt (15 Favor + an empty crate) next to the best writ to buy. Crate tooltips show the cheapest fill and the gold per Favor with and without the crate.
 - **Alts and bank:** remembers the writs and writ items in each character's bags and bank. Writ tooltips, crafted
   item tooltips, the Shopping tab and Buy Writs show copies in your bank and on alts (same realm and faction).
 - **Settings** tab: item tooltips, price source, writ price in estimates, your Diplomat rank (Legacy perk, +2%

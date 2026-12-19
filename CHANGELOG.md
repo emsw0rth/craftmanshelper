@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.9.1
+
+- **Gold per Favor without the crate:** for crates you already have, such as dropped ones.
+  - The Crates tab has a new "Count the crate's price" checkbox. Untick it and Cost and Per Favor show just the cheapest
+    fill, less the silver paid at the hand-in. Crates without an Auction House price get a value too.
+  - Crate tooltips show the gold per Favor with the crate and for the fill only.
+  - The Craftman's tab's Crate materials and Materials for my crates lists have a Gold/Favor column: what each Favor
+    costs when you fill the crate with that material.
+- **Gold per Favor everywhere:** the Craftman's tab's Crates list showed Favor per gold, the other way round from the
+  Crates tab and the tooltips. It now shows gold per Favor too, cheapest first.
+
 ## 2.9.0
 
 - **CraftProfit Forever prices** (contributed by AnnaDamm): CraftProfit Forever can now be the price source
